@@ -1,765 +1,650 @@
-/* تحریر احمد - نسخه اتصال Supabase */
+
+/* تحریر احمد - نسخه آنلاین با مدیریت Supabase */
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const fa = n => Number(n || 0).toLocaleString('fa-IR');
 const money = n => `${fa(n)} تومان`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
-  '&':'&amp;',
-  '<':'&lt;',
-  '>':'&gt;',
-  '"':'&quot;',
-  "'":'&#39;'
+  '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
 }[c]));
 
 const SUPABASE_URL = 'https://gyesvhyoqhrochnluwwy.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_AHziBalGQeh57UC0nFPcSQ_Kowtir88';
+
+const IMAGE_BUCKET = 'product-images';
 const RECEIPT_BUCKET = 'receipts';
 
 let sb = null;
-
-const defaultProducts = [
- {id:1,name:'خودکار ژله‌ای رنگی',price:45000,category:'خودکار و مداد',description:'نوشتاری نرم و روان',emoji:'🖊️',color:'#e5f4ef'},
- {id:2,name:'دفتر یادداشت مینیمال',price:125000,category:'دفتر و کاغذ',description:'برای فکرهای بزرگ',emoji:'📒',color:'#fff0d9'},
- {id:3,name:'مداد طراحی حرفه‌ای',price:35000,category:'خودکار و مداد',description:'مناسب طراحی و نوشتن',emoji:'✏️',color:'#f9e5df'},
- {id:4,name:'ماژیک هایلایتر',price:65000,category:'رنگ‌آمیزی',description:'رنگ‌های شاد و جذاب',emoji:'🖍️',color:'#f1e7fa'},
- {id:5,name:'مداد رنگی ۱۲ رنگ',price:180000,category:'رنگ‌آمیزی',description:'برای ایده‌های رنگارنگ',emoji:'🎨',color:'#fff0d9'},
- {id:6,name:'جامدادی ساده',price:145000,category:'ابزار و لوازم',description:'سبک و مناسب هر روز',emoji:'🧰',color:'#e2edfb'},
- {id:7,name:'دفتر خط‌دار',price:85000,category:'دفتر و کاغذ',description:'همراه کلاس و مطالعه',emoji:'📓',color:'#e4f2dc'},
- {id:8,name:'پاک‌کن فانتزی',price:25000,category:'ابزار و لوازم',description:'کوچک و کاربردی',emoji:'🧽',color:'#ffe5ec'}
-];
-
-const defaults = {
- storeName:'لوازم‌التحریر احمد',
- phone:'09339953683',
- cardNumber:'6219861864461651',
- cardHolder:'ناصر عبیداوی',
- shipping:150000,
- bannerTitle:'برای شروعی پر از رنگ آماده‌ای؟',
- bannerText:'محصولات کاربردی و دوست‌داشتنی را کشف کن.',
- intro:'لوازم‌التحریر مورد علاقه‌ات را انتخاب کن.',
- products:defaultProducts,
- banners:[
-  {title:'برای شروعی پر از رنگ آماده‌ای؟',text:'محصولات کاربردی و دوست‌داشتنی را کشف کن.',color:'#dff6ef'},
-  {title:'ایده‌های بزرگ از همین‌جا شروع می‌شوند',text:'لوازم مورد نیاز مدرسه و محل کار را پیدا کن.',color:'#fff0d9'},
-  {title:'رنگ تازه‌ای به روزت اضافه کن',text:'ابزارهای جذاب برای خلاقیت بیشتر.',color:'#f8e6e2'}
- ],
- orders:[],
- users:[]
+let data = {
+  storeName:'لوازم‌التحریر احمد',
+  phone:'09339953683',
+  cardNumber:'6219861864461651',
+  cardHolder:'ناصر عبیداوی',
+  shipping:150000,
+  bannerTitle:'برای شروعی پر از رنگ آماده‌ای؟',
+  bannerText:'محصولات کاربردی و دوست‌داشتنی را کشف کن.',
+  products:[],
+  banners:[
+    {title:'برای شروعی پر از رنگ آماده‌ای؟',text:'محصولات کاربردی و دوست‌داشتنی را کشف کن.',color:'#dff6ef'},
+    {title:'ایده‌های بزرگ از همین‌جا شروع می‌شوند',text:'لوازم مورد نیاز مدرسه و محل کار را پیدا کن.',color:'#fff0d9'},
+    {title:'رنگ تازه‌ای به روزت اضافه کن',text:'ابزارهای جذاب برای خلاقیت بیشتر.',color:'#f8e6e2'}
+  ],
+  orders:[]
 };
 
-let data;
-
-try {
- data={...defaults,...JSON.parse(localStorage.getItem('ahmadStore')||'{}')};
-} catch {
- data={...defaults};
-}
-
-data.products ||= defaultProducts;
-data.banners ||= defaults.banners;
-data.orders ||= [];
-data.users ||= [];
-
-let cart={},
- activeBanner=0,
- bannerTimer=null,
- authMode='signup',
- currentUser=null,
- adminUser=null,
- clickCount=0,
- clickReset=null;
+let cart = {};
+let activeBanner = 0;
+let bannerTimer = null;
+let currentUser = null;
+let adminUser = null;
+let clickCount = 0;
+let clickReset = null;
 
 function save(){
- try {
-  localStorage.setItem('ahmadStore',JSON.stringify(data));
- } catch(e) {
-  console.warn('local cache save failed',e);
- }
+  try{
+    localStorage.setItem('ahmadStore',JSON.stringify(data));
+  }catch(e){ console.warn(e); }
 }
 
+try{
+  const old = JSON.parse(localStorage.getItem('ahmadStore') || '{}');
+  data = {...data,...old};
+}catch(e){}
+
 function toast(msg){
- const t=$('#toast');
- if(!t)return;
- t.textContent=msg;
- t.classList.add('show');
- setTimeout(()=>t.classList.remove('show'),2600);
+  const t = $('#toast');
+  if(!t)return;
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2800);
 }
 
 function fmtCard(v){
- return String(v||'').replace(/\s/g,'').replace(/(.{4})/g,'$1 ').trim();
+  return String(v||'').replace(/\s/g,'').replace(/(.{4})/g,'$1 ').trim();
 }
 
 function renderBrand(){
- if($('#brandName'))$('#brandName').textContent=data.storeName;
- if($('#footerName'))$('#footerName').textContent=data.storeName;
- if($('#footerCopyright'))$('#footerCopyright').textContent='© '+data.storeName;
-
- if($('#phoneLink')){
-  $('#phoneLink').textContent=fa(data.phone);
-  $('#phoneLink').href='tel:'+data.phone;
- }
-
- if($('#cardNumber'))$('#cardNumber').textContent=fmtCard(data.cardNumber);
- if($('#cardHolder'))$('#cardHolder').textContent=data.cardHolder;
+  if($('#brandName'))$('#brandName').textContent=data.storeName;
+  if($('#footerName'))$('#footerName').textContent=data.storeName;
+  if($('#footerCopyright'))$('#footerCopyright').textContent='© '+data.storeName;
+  if($('#phoneLink')){
+    $('#phoneLink').textContent=fa(data.phone);
+    $('#phoneLink').href='tel:'+data.phone;
+  }
+  if($('#cardNumber'))$('#cardNumber').textContent=fmtCard(data.cardNumber);
+  if($('#cardHolder'))$('#cardHolder').textContent=data.cardHolder;
 }
 
 function renderProducts(){
- const q=($('#search')?.value||'').trim().toLowerCase();
- const cat=$('#category')?.value||'همه';
+  const q=($('#search')?.value||'').trim().toLowerCase();
+  const cat=$('#category')?.value||'همه';
+  const products=data.products.filter(p=>
+    (cat==='همه'||p.category===cat) &&
+    (`${p.name} ${p.description||''}`).toLowerCase().includes(q)
+  );
 
- const ps=data.products.filter(p=>
-  (cat==='همه'||p.category===cat)&&
-  (`${p.name} ${p.description||''}`).toLowerCase().includes(q)
- );
+  const grid=$('#productGrid');
+  if(!grid)return;
 
- const grid=$('#productGrid');
- if(!grid)return;
+  grid.innerHTML=products.length ? products.map(p=>`
+    <article class="product">
+      <div class="product-image" style="background:${esc(p.color||'#f1f5ef')}">
+        ${p.image_url||p.image
+          ? `<img src="${esc(p.image_url||p.image)}" alt="${esc(p.name)}">`
+          : `<span>${esc(p.emoji||'📚')}</span>`}
+      </div>
+      <h3>${esc(p.name)}</h3>
+      <p class="desc">${esc(p.description||p.category||'')}</p>
+      <div class="product-bottom">
+        <span class="price">${money(p.price)}</span>
+        <button class="add-btn" data-add="${esc(p.id)}">+</button>
+      </div>
+    </article>
+  `).join('') : '<div class="empty">محصولی پیدا نشد.</div>';
 
- grid.innerHTML=ps.length?ps.map(p=>`
-  <article class="product">
-   <div class="product-image" style="background:${esc(p.color||'#f1f5ef')}">
-    ${p.image||p.image_url
-     ?`<img src="${esc(p.image||p.image_url)}" alt="${esc(p.name)}">`
-     :`<span>${esc(p.emoji||'📚')}</span>`}
-   </div>
-   <h3>${esc(p.name)}</h3>
-   <p class="desc">${esc(p.description||p.category||'')}</p>
-   <div class="product-bottom">
-    <span class="price">${money(p.price)}</span>
-    <button class="add-btn" data-add="${esc(p.id)}" aria-label="افزودن ${esc(p.name)}">+</button>
-   </div>
-  </article>
- `).join(''):'<div class="empty">محصولی پیدا نشد. عبارت دیگری جست‌وجو کن.</div>';
-
- $$('[data-add]').forEach(b=>b.onclick=()=>{
-  cart[b.dataset.add]=(cart[b.dataset.add]||0)+1;
-  renderCart();
-  toast('به سبد خرید اضافه شد');
- });
+  $$('[data-add]').forEach(b=>b.onclick=()=>{
+    cart[b.dataset.add]=(cart[b.dataset.add]||0)+1;
+    renderCart();
+    toast('به سبد خرید اضافه شد');
+  });
 }
 
 function renderCart(){
- const count=Object.values(cart).reduce((a,b)=>a+b,0);
+  const count=Object.values(cart).reduce((a,b)=>a+b,0);
+  if($('#cartCount'))$('#cartCount').textContent=fa(count);
 
- if($('#cartCount'))$('#cartCount').textContent=fa(count);
+  const items=data.products.filter(p=>cart[p.id]);
 
- const items=data.products.filter(p=>cart[p.id]);
+  if($('#cartItems')){
+    $('#cartItems').innerHTML=items.length?items.map(p=>`
+      <div class="cart-row">
+        <div><b>${esc(p.name)}</b><br><small>${money(p.price)}</small></div>
+        <div class="qty">
+          <button data-dec="${esc(p.id)}">−</button>
+          <b>${fa(cart[p.id])}</b>
+          <button data-inc="${esc(p.id)}">+</button>
+        </div>
+      </div>
+    `).join(''):'<div class="empty">سبد خرید خالی است.</div>';
+  }
 
- if($('#cartItems')){
-  $('#cartItems').innerHTML=items.length?items.map(p=>`
-   <div class="cart-row">
-    <div><b>${esc(p.name)}</b><br><small>${money(p.price)}</small></div>
-    <div class="qty">
-     <button data-dec="${esc(p.id)}">−</button>
-     <b>${fa(cart[p.id])}</b>
-     <button data-inc="${esc(p.id)}">+</button>
-    </div>
-   </div>
-  `).join(''):'<div class="empty">سبد خریدت هنوز خالی است.</div>';
- }
+  $$('[data-dec]').forEach(b=>b.onclick=()=>{
+    cart[b.dataset.dec]--;
+    if(cart[b.dataset.dec]<=0)delete cart[b.dataset.dec];
+    renderCart();
+  });
 
- $$('[data-dec]').forEach(b=>b.onclick=()=>{
-  cart[b.dataset.dec]--;
-  if(cart[b.dataset.dec]<=0)delete cart[b.dataset.dec];
-  renderCart();
- });
+  $$('[data-inc]').forEach(b=>b.onclick=()=>{
+    cart[b.dataset.inc]++;
+    renderCart();
+  });
 
- $$('[data-inc]').forEach(b=>b.onclick=()=>{
-  cart[b.dataset.inc]++;
-  renderCart();
- });
-
- const subtotal=items.reduce((s,p)=>s+(Number(p.price)||0)*cart[p.id],0);
-
- if($('#cartTotal')){
-  $('#cartTotal').innerHTML=
-   `جمع محصولات: ${money(subtotal)}<br>
-   هزینه ارسال: ${money(data.shipping)}
-   <strong>مبلغ نهایی: ${money(subtotal+(count?Number(data.shipping):0))}</strong>`;
- }
-
- if($('#checkoutOpen'))$('#checkoutOpen').disabled=!count;
-}
-
-function showModal(id){
- closePanels();
- $('#overlay')?.classList.add('show');
- $('#'+id)?.classList.add('show');
+  const subtotal=items.reduce((s,p)=>s+Number(p.price||0)*cart[p.id],0);
+  if($('#cartTotal')){
+    $('#cartTotal').innerHTML=
+      `جمع محصولات: ${money(subtotal)}<br>
+      هزینه ارسال: ${money(count?data.shipping:0)}
+      <strong>مبلغ نهایی: ${money(subtotal+(count?Number(data.shipping):0))}</strong>`;
+  }
+  if($('#checkoutOpen'))$('#checkoutOpen').disabled=!count;
 }
 
 function closePanels(){
- $$('.modal').forEach(m=>m.classList.remove('show'));
- $('#cartDrawer')?.classList.remove('open');
- $('#overlay')?.classList.remove('show');
+  $$('.modal').forEach(m=>m.classList.remove('show'));
+  $('#cartDrawer')?.classList.remove('open');
+  $('#overlay')?.classList.remove('show');
+}
+
+function showModal(id){
+  closePanels();
+  $('#overlay')?.classList.add('show');
+  $('#'+id)?.classList.add('show');
 }
 
 function openCart(){
- closePanels();
- $('#overlay')?.classList.add('show');
- $('#cartDrawer')?.classList.add('open');
- renderCart();
+  closePanels();
+  $('#overlay')?.classList.add('show');
+  $('#cartDrawer')?.classList.add('open');
+  renderCart();
 }
 
 function renderBanner(){
- if(!data.banners.length)return;
-
- activeBanner=activeBanner%data.banners.length;
- const b=data.banners[activeBanner];
-
- if($('#bannerTitle'))$('#bannerTitle').textContent=b.title;
- if($('#bannerText'))$('#bannerText').textContent=b.text||'';
- if($('#banner'))$('#banner').style.background=b.color||'#dff6ef';
-
- if($('#bannerDots')){
-  $('#bannerDots').innerHTML=data.banners.map((_,i)=>
-   `<span class="${i===activeBanner?'active':''}"></span>`
-  ).join('');
- }
+  if(!data.banners.length)return;
+  activeBanner=activeBanner%data.banners.length;
+  const b=data.banners[activeBanner];
+  if($('#bannerTitle'))$('#bannerTitle').textContent=b.title;
+  if($('#bannerText'))$('#bannerText').textContent=b.text||'';
+  if($('#banner'))$('#banner').style.background=b.color||'#dff6ef';
+  if($('#bannerDots')){
+    $('#bannerDots').innerHTML=data.banners.map((_,i)=>
+      `<span class="${i===activeBanner?'active':''}"></span>`
+    ).join('');
+  }
 }
 
 function startBanner(){
- clearInterval(bannerTimer);
- renderBanner();
-
- bannerTimer=setInterval(()=>{
-  if(!data.banners.length)return;
-  activeBanner=(activeBanner+1)%data.banners.length;
+  clearInterval(bannerTimer);
   renderBanner();
- },5000);
+  bannerTimer=setInterval(()=>{
+    if(!data.banners.length)return;
+    activeBanner=(activeBanner+1)%data.banners.length;
+    renderBanner();
+  },5000);
 }
 
-// بارگذاری کتابخانه Supabase
-function loadSupabaseLibrary(){
- return new Promise((resolve,reject)=>{
-  if(window.supabase?.createClient){
-   resolve();
-   return;
-  }
-
-  const script=document.createElement('script');
-  script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-  script.onload=resolve;
-  script.onerror=()=>reject(new Error('بارگذاری کتابخانه اتصال ناموفق بود'));
-  document.head.appendChild(script);
- });
+async function loadSupabaseLibrary(){
+  if(window.supabase?.createClient)return;
+  await new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+    script.onload=resolve;
+    script.onerror=()=>reject(new Error('بارگذاری کتابخانه ناموفق بود'));
+    document.head.appendChild(script);
+  });
 }
 
-// اتصال آنلاین و خواندن محصولات
 async function connectBackend(){
- try{
-  await loadSupabaseLibrary();
+  try{
+    await loadSupabaseLibrary();
+    sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
-  sb=window.supabase.createClient(
-   SUPABASE_URL,
-   SUPABASE_KEY
-  );
+    const {data:products,error}=await sb
+      .from('products')
+      .select('*')
+      .eq('active',true)
+      .order('created_at',{ascending:false});
 
-  const {data:products,error}=await sb
-   .from('products')
-   .select('*')
-   .eq('active',true)
-   .order('created_at',{ascending:false});
+    if(error)throw error;
 
-  if(error)throw error;
+    data.products=(products||[]).map(p=>({
+      ...p,
+      price:Number(p.price||0),
+      image:p.image_url||''
+    }));
 
-  // محصولات دیتابیس
-  if(products && products.length){
-   data.products=products.map(p=>({
-    ...p,
-    id:p.id,
-    name:p.name,
-    description:p.description||'',
-    price:Number(p.price||0),
-    category:p.category||'سایر',
-    image:p.image_url||'',
-    emoji:p.emoji||'📚',
-    color:p.color||'#e5f4ef'
-   }));
-  }else{
-   // دیتابیس خالی است، محصولات پیش‌فرض نمایش داده می‌شوند
-   data.products=defaultProducts;
+    const {data:settings,error:settingsError}=await sb
+      .from('store_settings')
+      .select('*')
+      .eq('id',1)
+      .maybeSingle();
+
+    if(!settingsError && settings){
+      data.storeName=settings.store_name||data.storeName;
+      data.phone=settings.phone||data.phone;
+      data.cardNumber=settings.card_number||data.cardNumber;
+      data.cardHolder=settings.card_holder||data.cardHolder;
+      data.shipping=Number(settings.shipping_cost??data.shipping);
+    }
+
+    renderBrand();
+    renderProducts();
+    renderCart();
+
+    toast(`${fa(data.products.length)} محصول آنلاین بارگذاری شد ✅`);
+  }catch(err){
+    console.error(err);
+    toast('خطای اتصال: '+err.message);
   }
-
-  // دریافت تنظیمات
-  const {data:settings,error:settingsError}=await sb
-   .from('store_settings')
-   .select('*')
-   .eq('id',1)
-   .maybeSingle();
-
-  if(settingsError){
-   console.warn('Settings error:',settingsError);
-  }
-
-  if(settings){
-   data.storeName=settings.store_name||data.storeName;
-   data.phone=settings.phone||data.phone;
-   data.cardNumber=settings.card_number||data.cardNumber;
-   data.cardHolder=settings.card_holder||data.cardHolder;
-   data.shipping=Number(settings.shipping_cost??data.shipping);
-  }
-
-  renderBrand();
-  renderProducts();
-  renderCart();
-  save();
-
-  if(products && products.length){
-   toast(`${fa(products.length)} محصول آنلاین بارگذاری شد ✅`);
-  }else{
-   toast('اتصال برقرار شد؛ محصولات پیش‌فرض نمایش داده می‌شوند');
-  }
-
-  console.log('Supabase connected successfully');
-  console.log('Online products:',products);
-
- }catch(err){
-  console.error('Supabase connection error:',err);
-
-  // اگر اتصال ناموفق شد، سایت خالی نماند
-  data.products=defaultProducts;
-
-  renderBrand();
-  renderProducts();
-  renderCart();
-
-  toast('خطای اتصال: '+err.message);
- }
 }
 
-// حساب مشتری (فعلاً محلی)
+// حساب مشتری (نسخه محلی)
 function openAuth(){
- authMode='signup';
-
- if($('#authTitle'))$('#authTitle').textContent='ایجاد حساب کاربری';
- if($('#authNameWrap'))$('#authNameWrap').hidden=false;
- if($('#authToggle'))$('#authToggle').textContent='قبلاً حساب ساخته‌ام؛ ورود';
-
- showModal('authModal');
+  if($('#authTitle'))$('#authTitle').textContent='ایجاد حساب کاربری';
+  if($('#authNameWrap'))$('#authNameWrap').hidden=false;
+  if($('#authToggle'))$('#authToggle').textContent='قبلاً حساب ساخته‌ام؛ ورود';
+  showModal('authModal');
 }
+
+let authMode='signup';
 
 if($('#authToggle')){
- $('#authToggle').onclick=()=>{
-  authMode=authMode==='signup'?'login':'signup';
-
-  if($('#authTitle')){
-   $('#authTitle').textContent=authMode==='signup'?'ایجاد حساب کاربری':'ورود به حساب';
-  }
-
-  if($('#authNameWrap'))$('#authNameWrap').hidden=authMode==='login';
-
-  if($('#authToggle')){
-   $('#authToggle').textContent=authMode==='signup'
-    ?'قبلاً حساب ساخته‌ام؛ ورود'
-    :'حساب ندارم؛ ایجاد حساب';
-  }
- };
+  $('#authToggle').onclick=()=>{
+    authMode=authMode==='signup'?'login':'signup';
+    if($('#authTitle'))$('#authTitle').textContent=authMode==='signup'?'ایجاد حساب کاربری':'ورود به حساب';
+    if($('#authNameWrap'))$('#authNameWrap').hidden=authMode==='login';
+    $('#authToggle').textContent=authMode==='signup'?'قبلاً حساب ساخته‌ام؛ ورود':'حساب ندارم؛ ایجاد حساب';
+  };
 }
 
 if($('#authForm')){
- $('#authForm').onsubmit=e=>{
-  e.preventDefault();
+  $('#authForm').onsubmit=e=>{
+    e.preventDefault();
+    const f=new FormData(e.target);
+    const username=String(f.get('username')||'').trim();
+    const password=String(f.get('password')||'');
+    let users=[];
+    try{users=JSON.parse(localStorage.getItem('ahmadUsers')||'[]');}catch(e){}
 
-  const f=new FormData(e.target);
-  const username=String(f.get('username')||'').trim();
-  const password=String(f.get('password')||'');
-
-  if(authMode==='signup'){
-   if(data.users.some(u=>u.username===username)){
-    toast('این نام کاربری قبلاً ثبت شده است');
-    return;
-   }
-
-   data.users.push({
-    username,
-    password,
-    displayName:f.get('displayName')||username
-   });
-
-   save();
-   currentUser=username;
-   toast('حساب ساخته شد');
-
-  }else{
-   const u=data.users.find(u=>u.username===username&&u.password===password);
-
-   if(!u){
-    toast('نام کاربری یا رمز عبور اشتباه است');
-    return;
-   }
-
-   currentUser=username;
-   toast('با موفقیت وارد شدید');
-  }
-
-  closePanels();
-
-  if(Object.values(cart).length)showModal('checkoutModal');
- };
+    if(authMode==='signup'){
+      if(users.some(u=>u.username===username)){
+        toast('این نام کاربری قبلاً ثبت شده است');return;
+      }
+      users.push({username,password,displayName:f.get('displayName')||username});
+      localStorage.setItem('ahmadUsers',JSON.stringify(users));
+      currentUser=username;
+      toast('حساب ساخته شد');
+    }else{
+      const u=users.find(u=>u.username===username&&u.password===password);
+      if(!u){toast('نام کاربری یا رمز اشتباه است');return;}
+      currentUser=username;
+      toast('وارد شدید');
+    }
+    closePanels();
+    if(Object.values(cart).length)showModal('checkoutModal');
+  };
 }
 
 if($('#checkoutOpen')){
- $('#checkoutOpen').onclick=()=>{
-  closePanels();
-
-  if(!currentUser){
-   openAuth();
-   toast('برای ادامه ابتدا وارد شوید یا حساب بسازید');
-   return;
-  }
-
-  showModal('checkoutModal');
- };
+  $('#checkoutOpen').onclick=()=>{
+    closePanels();
+    if(!currentUser){
+      openAuth();
+      toast('ابتدا وارد حساب شوید');
+      return;
+    }
+    showModal('checkoutModal');
+  };
 }
 
-// ثبت سفارش و آپلود رسید
+// ثبت سفارش
 if($('#checkoutForm')){
- $('#checkoutForm').onsubmit=async e=>{
-  e.preventDefault();
+  $('#checkoutForm').onsubmit=async e=>{
+    e.preventDefault();
+    if(!currentUser){toast('ابتدا وارد حساب شوید');return;}
+    if(!sb){toast('اتصال آنلاین برقرار نیست');return;}
 
-  if(!currentUser){
-   toast('ابتدا وارد حساب شوید');
-   return;
-  }
+    const f=new FormData(e.target);
+    const file=f.get('receipt');
 
-  if(!sb){
-   toast('اتصال آنلاین برقرار نیست؛ دوباره صفحه را بارگذاری کنید');
-   return;
-  }
+    if(!file||!file.size){toast('رسید پرداخت را انتخاب کنید');return;}
+    if(file.size>5*1024*1024){toast('حجم رسید باید کمتر از ۵ مگابایت باشد');return;}
+    if(!(/^image\//.test(file.type)||file.type==='application/pdf')){
+      toast('فقط تصویر یا PDF مجاز است');return;
+    }
 
-  const f=new FormData(e.target);
-  const file=f.get('receipt');
+    const items=data.products.filter(p=>cart[p.id]).map(p=>({
+      name:p.name,price:Number(p.price),qty:cart[p.id]
+    }));
+    const subtotal=items.reduce((s,i)=>s+i.price*i.qty,0);
+    const total=subtotal+Number(data.shipping||0);
+    const customer=String(f.get('customer')||'').trim();
+    const phone=String(f.get('phone')||'').trim();
+    const address=String(f.get('address')||'').trim();
 
-  if(!file||!file.size){
-   toast('لطفاً رسید پرداخت را انتخاب کنید');
-   return;
-  }
+    if(!customer||!phone||!address){toast('اطلاعات سفارش را کامل کنید');return;}
 
-  if(file.size>5*1024*1024){
-   toast('حجم رسید باید کمتر از ۵ مگابایت باشد');
-   return;
-  }
+    const path=`${Date.now()}-${Math.random().toString(36).slice(2)}-${file.name.replace(/[^\w.-]/g,'_')}`;
 
-  if(!(/^image\//.test(file.type)||file.type==='application/pdf')){
-   toast('فقط تصویر یا PDF رسید مجاز است');
-   return;
-  }
+    try{
+      const up=await sb.storage.from(RECEIPT_BUCKET).upload(path,file,{
+        cacheControl:'3600',upsert:false,contentType:file.type
+      });
+      if(up.error)throw up.error;
 
-  const items=data.products.filter(p=>cart[p.id]).map(p=>({
-   name:p.name,
-   price:Number(p.price),
-   qty:cart[p.id]
-  }));
+      const ins=await sb.from('orders').insert({
+        customer_name:customer,phone,address,items,total,
+        receipt_url:path,status:'در حال بررسی توسط پشتیبانان'
+      });
+      if(ins.error)throw ins.error;
 
-  const subtotal=items.reduce((sum,i)=>sum+i.price*i.qty,0);
-  const total=subtotal+Number(data.shipping||0);
-
-  const phone=String(f.get('phone')||'').trim();
-  const customer=String(f.get('customer')||'').trim();
-  const address=String(f.get('address')||'').trim();
-
-  if(!customer||!phone||!address){
-   toast('نام، شماره تلفن و آدرس را کامل وارد کنید');
-   return;
-  }
-
-  const path=`${Date.now()}-${Math.random().toString(36).slice(2)}-${file.name.replace(/[^\w.\-]/g,'_')}`;
-
-  try{
-   const up=await sb.storage.from(RECEIPT_BUCKET).upload(path,file,{
-    cacheControl:'3600',
-    upsert:false,
-    contentType:file.type
-   });
-
-   if(up.error)throw up.error;
-
-   const order={
-    customer_name:customer,
-    phone,
-    address,
-    items,
-    total,
-    receipt_url:path,
-    status:'در حال بررسی توسط پشتیبانان'
-   };
-
-   const ins=await sb.from('orders').insert(order).select('id').single();
-
-   if(ins.error)throw ins.error;
-
-   data.orders.unshift({
-    id:ins.data.id,
-    customer,
-    username:currentUser,
-    phone,
-    address,
-    items,
-    subtotal,
-    shipping:Number(data.shipping),
-    total,
-    receiptName:file.name,
-    receiptPath:path,
-    status:order.status,
-    created:new Date().toLocaleString('fa-IR')
-   });
-
-   save();
-   cart={};
-   renderCart();
-   e.target.reset();
-   closePanels();
-   toast('سفارش و رسید با موفقیت ثبت شد');
-
-  }catch(err){
-   console.error(err);
-   toast('ثبت سفارش ناموفق بود؛ خطا را بررسی و دوباره تلاش کنید');
-  }
- };
+      cart={};
+      renderCart();
+      e.target.reset();
+      closePanels();
+      toast('سفارش با موفقیت ثبت شد');
+    }catch(err){
+      console.error(err);
+      toast('ثبت سفارش ناموفق بود: '+err.message);
+    }
+  };
 }
 
-// کپی شماره کارت
 if($('#copyCard')){
- $('#copyCard').onclick=()=>{
-  const tmp=document.createElement('textarea');
-  tmp.value=data.cardNumber;
-  document.body.appendChild(tmp);
-  tmp.select();
-
-  try{
-   document.execCommand('copy');
-   toast('شماره کارت کپی شد');
-  }catch{
-   toast('شماره کارت: '+data.cardNumber);
-  }
-
-  tmp.remove();
- };
+  $('#copyCard').onclick=()=>{
+    const tmp=document.createElement('textarea');
+    tmp.value=data.cardNumber;
+    document.body.appendChild(tmp);
+    tmp.select();
+    try{document.execCommand('copy');toast('شماره کارت کپی شد');}
+    catch(e){toast(data.cardNumber);}
+    tmp.remove();
+  };
 }
 
 // ورود مخفی پنل مدیریت با ۵ کلیک روی لوگو
 if($('#brandMark')){
- $('#brandMark').onclick=()=>{
-  clickCount++;
-  clearTimeout(clickReset);
-  clickReset=setTimeout(()=>clickCount=0,1800);
-
-  if(clickCount>=5){
-   clickCount=0;
-   openAdmin();
-  }
- };
+  $('#brandMark').onclick=()=>{
+    clickCount++;
+    clearTimeout(clickReset);
+    clickReset=setTimeout(()=>clickCount=0,1800);
+    if(clickCount>=5){
+      clickCount=0;
+      openAdmin();
+    }
+  };
 }
 
 function openAdmin(){
- showModal('adminModal');
-
- if($('#adminLogin'))$('#adminLogin').hidden=false;
- if($('#adminPanel'))$('#adminPanel').hidden=true;
+  showModal('adminModal');
+  if($('#adminLogin'))$('#adminLogin').hidden=false;
+  if($('#adminPanel'))$('#adminPanel').hidden=true;
 }
 
-// پنل مدیر (فعلاً محلی)
+// ورود امن مدیر با Supabase Auth
 if($('#adminAuthForm')){
- $('#adminAuthForm').onsubmit=e=>{
-  e.preventDefault();
+  $('#adminAuthForm').onsubmit=async e=>{
+    e.preventDefault();
+    if(!sb){toast('اتصال آنلاین برقرار نیست؛ صفحه را تازه‌سازی کنید');return;}
 
-  const f=new FormData(e.target);
-  const u=String(f.get('username')||'').trim();
-  const p=String(f.get('password')||'');
-  let admins=[];
+    const f=new FormData(e.target);
+    const email=String(f.get('username')||'').trim();
+    const password=String(f.get('password')||'');
 
-  try{
-   admins=JSON.parse(localStorage.getItem('ahmadAdmins')||'[]');
-  }catch{}
+    try{
+      const {data:login,error}=await sb.auth.signInWithPassword({
+        email,password
+      });
+      if(error)throw error;
 
-  let existing=admins.find(a=>a.username===u);
+      const {data:isAdmin,error:adminError}=await sb.rpc('is_store_admin');
+      if(adminError)throw adminError;
 
-  if(existing){
-   if(existing.password!==p){
-    toast('اطلاعات مدیر نادرست است');
-    return;
-   }
-  }else{
-   if(admins.length){
-    toast('حساب مدیر پیدا نشد');
-    return;
-   }
+      if(!isAdmin){
+        await sb.auth.signOut();
+        throw new Error('این حساب دسترسی مدیر ندارد');
+      }
 
-   admins.push({username:u,password:p});
-   localStorage.setItem('ahmadAdmins',JSON.stringify(admins));
-   toast('حساب مدیر محلی ساخته شد');
+      adminUser=login.user;
+      $('#adminLogin').hidden=true;
+      $('#adminPanel').hidden=false;
+
+      await loadAdminProducts();
+      fillSettings();
+      renderAdminLists();
+      toast('ورود مدیر موفق بود ✅');
+    }catch(err){
+      console.error(err);
+      toast('ورود ناموفق: '+err.message);
+    }
+  };
+}
+
+async function loadAdminProducts(){
+  const {data:products,error}=await sb.from('products')
+    .select('*').order('created_at',{ascending:false});
+  if(error)throw error;
+
+  data.products=(products||[]).map(p=>({
+    ...p,price:Number(p.price||0),image:p.image_url||''
+  }));
+  renderProducts();
+  renderCart();
+  renderAdminLists();
+}
+
+async function uploadProductImage(file){
+  if(!file||!file.size)return null;
+  if(!file.type.startsWith('image/'))throw new Error('فقط تصویر انتخاب کنید');
+  if(file.size>5*1024*1024)throw new Error('حجم تصویر باید کمتر از ۵ مگابایت باشد');
+
+  const ext=(file.name.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'');
+  const path=`${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+
+  const {error}=await sb.storage.from(IMAGE_BUCKET).upload(path,file,{
+    cacheControl:'3600',upsert:false,contentType:file.type
+  });
+  if(error)throw error;
+
+  const {data}=sb.storage.from(IMAGE_BUCKET).getPublicUrl(path);
+  return data.publicUrl;
+}
+
+// افزودن محصول آنلاین
+if($('#productForm')){
+  $('#productForm').onsubmit=async e=>{
+    e.preventDefault();
+    if(!adminUser){toast('ابتدا مدیر وارد شود');return;}
+
+    const f=new FormData(e.target);
+    const name=String(f.get('name')||'').trim();
+    const price=Number(f.get('price')||0);
+    const category=String(f.get('category')||'سایر');
+    const description=String(f.get('description')||'').trim();
+    const file=f.get('image');
+
+    if(!name||price<0||!Number.isFinite(price)){
+      toast('نام و قیمت محصول را درست وارد کنید');return;
+    }
+
+    try{
+      const image_url=await uploadProductImage(file);
+      const {error}=await sb.from('products').insert({
+        name,price,category,description,
+        stock:100,active:true,image_url
+      });
+      if(error)throw error;
+
+      await loadAdminProducts();
+      e.target.reset();
+      toast('محصول آنلاین اضافه شد ✅');
+    }catch(err){
+      console.error(err);
+      toast('افزودن محصول ناموفق: '+err.message);
+    }
+  };
+}
+
+async function editProduct(id){
+  const p=data.products.find(x=>String(x.id)===String(id));
+  if(!p)return;
+
+  const name=prompt('نام جدید محصول:',p.name);
+  if(name===null)return;
+  const priceText=prompt('قیمت جدید به تومان:',p.price);
+  if(priceText===null)return;
+  const price=Number(priceText);
+
+  if(!name.trim()||!Number.isFinite(price)||price<0){
+    toast('نام یا قیمت معتبر نیست');return;
   }
 
-  adminUser=u;
+  try{
+    const {error}=await sb.from('products')
+      .update({name:name.trim(),price}).eq('id',id);
+    if(error)throw error;
+    await loadAdminProducts();
+    toast('محصول ویرایش شد');
+  }catch(err){toast('خطا: '+err.message);}
+}
 
-  if($('#adminLogin'))$('#adminLogin').hidden=true;
-  if($('#adminPanel'))$('#adminPanel').hidden=false;
-
-  fillSettings();
-  renderAdminLists();
-
-  toast('پنل باز شد؛ مدیریت آنلاین هنوز فعال نشده است');
- };
+async function deleteProduct(id){
+  if(!confirm('از حذف این محصول مطمئن هستید؟'))return;
+  try{
+    const {error}=await sb.from('products').delete().eq('id',id);
+    if(error)throw error;
+    await loadAdminProducts();
+    toast('محصول حذف شد');
+  }catch(err){toast('حذف ناموفق: '+err.message);}
 }
 
 function fillSettings(){
- const f=$('#settingsForm');
- if(!f)return;
-
- Object.entries({
-  storeName:data.storeName,
-  phone:data.phone,
-  cardNumber:data.cardNumber,
-  cardHolder:data.cardHolder,
-  shipping:data.shipping,
-  bannerTitle:data.bannerTitle,
-  bannerText:data.bannerText,
-  intro:data.intro||''
- }).forEach(([k,v])=>{
-  if(f.elements[k])f.elements[k].value=v;
- });
+  const f=$('#settingsForm');
+  if(!f)return;
+  Object.entries({
+    storeName:data.storeName,phone:data.phone,
+    cardNumber:data.cardNumber,cardHolder:data.cardHolder,
+    shipping:data.shipping,bannerTitle:data.bannerTitle,
+    bannerText:data.bannerText,intro:''
+  }).forEach(([k,v])=>{if(f.elements[k])f.elements[k].value=v;});
 }
 
-// تنظیمات محلی
+// تنظیمات فعلاً محلی
 if($('#settingsForm')){
- $('#settingsForm').onsubmit=e=>{
-  e.preventDefault();
+  $('#settingsForm').onsubmit=e=>{
+    e.preventDefault();
+    const f=new FormData(e.target);
+    ['storeName','phone','cardNumber','cardHolder','bannerTitle','bannerText']
+      .forEach(k=>data[k]=String(f.get(k)||'').trim());
+    data.shipping=Math.max(0,Number(f.get('shipping')||0));
+    if(data.banners[0]){
+      data.banners[0].title=data.bannerTitle;
+      data.banners[0].text=data.bannerText;
+    }
+    save();
+    renderBrand();
+    startBanner();
+    toast('تنظیمات در همین مرورگر ذخیره شد');
+  };
+}
 
-  const f=new FormData(e.target);
+// بنرها محلی
+if($('#bannerForm')){
+  $('#bannerForm').onsubmit=e=>{
+    e.preventDefault();
+    const f=new FormData(e.target);
+    data.banners.push({
+      title:f.get('title'),text:f.get('text'),color:f.get('color')
+    });
+    save();
+    renderAdminLists();
+    startBanner();
+    e.target.reset();
+    toast('بنر اضافه شد');
+  };
+}
 
-  ['storeName','phone','cardNumber','cardHolder','bannerTitle','bannerText','intro'].forEach(k=>
-   data[k]=String(f.get(k)||'').trim()
+function renderAdminLists(){
+  if($('#adminProductList')){
+    $('#adminProductList').innerHTML='<h3>محصولات فعلی</h3>'+
+      data.products.map(p=>`
+        <div class="admin-item">
+          <span>${esc(p.name)} — ${money(p.price)}</span>
+          <button data-edit-product="${esc(p.id)}">ویرایش</button>
+          <button class="danger" data-rm-product="${esc(p.id)}">حذف</button>
+        </div>
+      `).join('');
+  }
+
+  $$('[data-edit-product]').forEach(b=>
+    b.onclick=()=>editProduct(b.dataset.editProduct)
+  );
+  $$('[data-rm-product]').forEach(b=>
+    b.onclick=()=>deleteProduct(b.dataset.rmProduct)
   );
 
-  data.shipping=Math.max(0,Number(f.get('shipping')||0));
-
-  if(data.banners[0]){
-   data.banners[0].title=data.bannerTitle;
-   data.banners[0].text=data.bannerText;
+  if($('#adminBannerList')){
+    $('#adminBannerList').innerHTML=data.banners.map((b,i)=>`
+      <div class="admin-item">
+        <span>${esc(b.title)}</span>
+        <button class="danger" data-rm-banner="${i}">حذف</button>
+      </div>
+    `).join('');
   }
 
-  save();
-  renderBrand();
-  startBanner();
-
-  toast('تنظیمات فقط روی همین مرورگر ذخیره شد؛ ذخیره آنلاین هنوز فعال نیست');
- };
-}
-
-// افزودن محصول هنوز آنلاین نشده
-if($('#productForm')){
- $('#productForm').onsubmit=e=>{
-  e.preventDefault();
-  toast('افزودن آنلاین محصول هنوز فعال نشده؛ ابتدا ورود امن مدیر را راه‌اندازی می‌کنیم');
- };
-}
-
-// افزودن بنر محلی
-if($('#bannerForm')){
- $('#bannerForm').onsubmit=e=>{
-  e.preventDefault();
-
-  const f=new FormData(e.target);
-
-  data.banners.push({
-   title:f.get('title'),
-   text:f.get('text'),
-   color:f.get('color')
+  $$('[data-rm-banner]').forEach(b=>b.onclick=()=>{
+    data.banners.splice(Number(b.dataset.rmBanner),1);
+    if(!data.banners.length)data.banners=[{
+      title:'به فروشگاه احمد خوش آمدید',
+      text:'محصولات مورد علاقه‌ات را انتخاب کن.',
+      color:'#dff6ef'
+    }];
+    save();
+    renderAdminLists();
+    startBanner();
   });
 
-  save();
-  renderAdminLists();
-  startBanner();
-  e.target.reset();
-
-  toast('بنر به‌صورت محلی اضافه شد');
- };
-}
-
-// نمایش فهرست پنل
-function renderAdminLists(){
- if($('#adminProductList')){
-  $('#adminProductList').innerHTML='<h3>محصولات فعلی</h3>'+
-   data.products.map(p=>`
-    <div class="admin-item">
-     <span>${esc(p.name)} — ${money(p.price)}</span>
-     <button class="danger" data-rm-product="${esc(p.id)}">حذف</button>
-    </div>
-   `).join('');
- }
-
- $$('[data-rm-product]').forEach(b=>b.onclick=()=>{
-  data.products=data.products.filter(p=>String(p.id)!==String(b.dataset.rmProduct));
-  save();
-  renderProducts();
-  renderAdminLists();
-  toast('حذف فقط محلی انجام شد');
- });
-
- if($('#adminBannerList')){
-  $('#adminBannerList').innerHTML=data.banners.map((b,i)=>`
-   <div class="admin-item">
-    <span>${esc(b.title)}</span>
-    <button class="danger" data-rm-banner="${i}">حذف</button>
-   </div>
-  `).join('');
- }
-
- $$('[data-rm-banner]').forEach(b=>b.onclick=()=>{
-  data.banners.splice(Number(b.dataset.rmBanner),1);
-
-  if(!data.banners.length){
-   data.banners=[...defaults.banners.slice(0,1)];
+  if($('#adminOrdersList')){
+    $('#adminOrdersList').innerHTML=
+      '<p class="muted">نمایش و مدیریت آنلاین سفارش‌ها در مرحله بعد فعال می‌شود.</p>';
   }
-
-  save();
-  renderAdminLists();
-  startBanner();
- });
-
- if($('#adminOrdersList')){
-  $('#adminOrdersList').innerHTML=data.orders.length?data.orders.map(o=>`
-   <div class="order-card">
-    <b>سفارش ${fa(o.id)}</b>
-    <span class="status">${esc(o.status)}</span><br>
-    مشتری: ${esc(o.customer)} (${esc(o.username||'')})<br>
-    تلفن: ${esc(o.phone)}<br>
-    اقلام: ${o.items.map(i=>`${esc(i.name)} × ${fa(i.qty)}`).join('، ')}<br>
-    مبلغ: <b>${money(o.total)}</b><br>
-    رسید: ${esc(o.receiptName||'ثبت آنلاین')}<br>
-    <small>${esc(o.created||'')}</small>
-   </div>
-  `).join(''):'<p class="muted">سفارش محلی‌ای وجود ندارد. سفارش‌های آنلاین هنوز در این پنل نمایش داده نمی‌شوند.</p>';
- }
 }
 
 // تب‌های مدیریت
 $$('.tab').forEach(b=>{
- b.onclick=()=>{
-  $$('.tab').forEach(t=>t.classList.toggle('active',t===b));
-  $$('.admin-page').forEach(p=>p.hidden=p.id!==b.dataset.tab);
- };
+  b.onclick=()=>{
+    $$('.tab').forEach(t=>t.classList.toggle('active',t===b));
+    $$('.admin-page').forEach(p=>p.hidden=p.id!==b.dataset.tab);
+  };
 });
 
 if($('#adminLogout')){
- $('#adminLogout').onclick=()=>{
-  adminUser=null;
-  closePanels();
-  toast('از پنل خارج شدید');
- };
+  $('#adminLogout').onclick=async()=>{
+    if(sb)await sb.auth.signOut();
+    adminUser=null;
+    closePanels();
+    toast('از پنل خارج شدید');
+  };
 }
 
 $$('[data-close]').forEach(b=>b.onclick=closePanels);
-
 if($('#overlay'))$('#overlay').onclick=closePanels;
-
 if($('#search'))$('#search').oninput=renderProducts;
 if($('#category'))$('#category').onchange=renderProducts;
 if($('#cartOpen'))$('#cartOpen').onclick=openCart;
 
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape')closePanels();
+  if(e.key==='Escape')closePanels();
 });
 
 // شروع برنامه
