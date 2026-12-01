@@ -308,7 +308,7 @@ async function connectBackend(){
   if(products && products.length){
    toast(`${fa(products.length)} محصول آنلاین بارگذاری شد ✅`);
   }else{
-   toast('اتصال برقرار شد؛ محصولات پیش‌فرض نمایش داده می‌شوند');
+   toast('خطای اتصال: '+err.message);
   }
 
   console.log('Supabase connected successfully');
