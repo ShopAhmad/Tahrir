@@ -1,5 +1,5 @@
 
-/* تحریر احمد - نسخه آنلاین فروشگاه و مدیریت سفارش‌ها */
+/* تحریر احمد - نسخه آنلاین با مدیریت کامل موجودی */
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -110,11 +110,19 @@ function renderBrand(){
   }
 }
 
+// دریافت تعداد موجودی معتبر
+function stockOf(product){
+  const n=Number(product.stock);
+  return Number.isInteger(n)&&n>=0?n:0;
+}
+
+// نمایش محصولات
 function renderProducts(){
   const q=($('#search')?.value||'').trim().toLowerCase();
   const cat=$('#category')?.value||'همه';
 
   const products=data.products.filter(p=>
+    p.active!==false &&
     (cat==='همه'||p.category===cat) &&
     (`${p.name} ${p.description||''}`).toLowerCase().includes(q)
   );
@@ -122,31 +130,65 @@ function renderProducts(){
   const grid=$('#productGrid');
   if(!grid)return;
 
-  grid.innerHTML=products.length ? products.map(p=>`
-    <article class="product">
-      <div class="product-image" style="background:${esc(p.color||'#f1f5ef')}">
-        ${p.image_url||p.image
-          ? `<img src="${esc(p.image_url||p.image)}" alt="${esc(p.name)}">`
-          : `<span>${esc(p.emoji||'📚')}</span>`}
-      </div>
+  grid.innerHTML=products.length ? products.map(p=>{
+    const stock=stockOf(p);
+    const unavailable=stock<=0;
 
-      <h3>${esc(p.name)}</h3>
-      <p class="desc">${esc(p.description||p.category||'')}</p>
+    return `
+      <article class="product">
+        <div class="product-image" style="background:${esc(p.color||'#f1f5ef')}">
+          ${p.image_url||p.image
+            ? `<img src="${esc(p.image_url||p.image)}" alt="${esc(p.name)}">`
+            : `<span>${esc(p.emoji||'📚')}</span>`}
+        </div>
 
-      <div class="product-bottom">
-        <span class="price">${money(p.price)}</span>
-        <button class="add-btn" data-add="${esc(p.id)}">+</button>
-      </div>
-    </article>
-  `).join('') : '<div class="empty">محصولی پیدا نشد.</div>';
+        <h3>${esc(p.name)}</h3>
+        <p class="desc">${esc(p.description||p.category||'')}</p>
+
+        <p style="
+          font-size:12px;
+          margin:8px 3px 0;
+          color:${unavailable?'#c0392b':'#26734d'};
+          font-weight:700">
+          ${unavailable?'ناموجود':'موجودی: '+fa(stock)+' عدد'}
+        </p>
+
+        <div class="product-bottom">
+          <span class="price">${money(p.price)}</span>
+          <button
+            class="add-btn"
+            data-add="${esc(p.id)}"
+            ${unavailable?'disabled':''}
+            style="${unavailable?'opacity:.4;cursor:not-allowed':''}"
+            title="${unavailable?'ناموجود':'افزودن به سبد خرید'}"
+          >+</button>
+        </div>
+      </article>
+    `;
+  }).join('') : '<div class="empty">محصولی پیدا نشد.</div>';
 
   $$('[data-add]').forEach(b=>b.onclick=()=>{
-    cart[b.dataset.add]=(cart[b.dataset.add]||0)+1;
+    const id=b.dataset.add;
+    const product=data.products.find(p=>String(p.id)===String(id));
+
+    if(!product)return;
+
+    const stock=stockOf(product);
+    const current=Number(cart[id]||0);
+
+    if(current>=stock){
+      toast('بیشتر از موجودی انبار نمی‌توان خرید');
+      return;
+    }
+
+    cart[id]=current+1;
+
     renderCart();
     toast('به سبد خرید اضافه شد');
   });
 }
 
+// سبد خرید
 function renderCart(){
   const count=Object.values(cart).reduce((a,b)=>a+b,0);
 
@@ -157,34 +199,56 @@ function renderCart(){
   const items=data.products.filter(p=>cart[p.id]);
 
   if($('#cartItems')){
-    $('#cartItems').innerHTML=items.length?items.map(p=>`
-      <div class="cart-row">
-        <div>
-          <b>${esc(p.name)}</b><br>
-          <small>${money(p.price)}</small>
-        </div>
+    $('#cartItems').innerHTML=items.length?items.map(p=>{
+      const stock=stockOf(p);
+      const qty=Number(cart[p.id]||0);
 
-        <div class="qty">
-          <button data-dec="${esc(p.id)}">−</button>
-          <b>${fa(cart[p.id])}</b>
-          <button data-inc="${esc(p.id)}">+</button>
+      return `
+        <div class="cart-row">
+          <div>
+            <b>${esc(p.name)}</b><br>
+            <small>${money(p.price)}</small><br>
+            <small>موجودی: ${fa(stock)}</small>
+          </div>
+
+          <div class="qty">
+            <button data-dec="${esc(p.id)}">−</button>
+            <b>${fa(qty)}</b>
+            <button
+              data-inc="${esc(p.id)}"
+              ${qty>=stock?'disabled':''}
+              style="${qty>=stock?'opacity:.4;cursor:not-allowed':''}"
+            >+</button>
+          </div>
         </div>
-      </div>
-    `).join(''):'<div class="empty">سبد خرید خالی است.</div>';
+      `;
+    }).join(''):'<div class="empty">سبد خرید خالی است.</div>';
   }
 
   $$('[data-dec]').forEach(b=>b.onclick=()=>{
-    cart[b.dataset.dec]--;
+    const id=b.dataset.dec;
 
-    if(cart[b.dataset.dec]<=0){
-      delete cart[b.dataset.dec];
+    cart[id]--;
+
+    if(cart[id]<=0){
+      delete cart[id];
     }
 
     renderCart();
   });
 
   $$('[data-inc]').forEach(b=>b.onclick=()=>{
-    cart[b.dataset.inc]++;
+    const id=b.dataset.inc;
+    const product=data.products.find(p=>String(p.id)===String(id));
+
+    if(!product)return;
+
+    if(Number(cart[id]||0)>=stockOf(product)){
+      toast('موجودی کافی نیست');
+      return;
+    }
+
+    cart[id]++;
     renderCart();
   });
 
@@ -205,6 +269,42 @@ function renderCart(){
   if($('#checkoutOpen')){
     $('#checkoutOpen').disabled=!count;
   }
+}
+
+// بررسی دوباره موجودی قبل از ثبت سفارش
+function validateCartStock(){
+  const items=Object.entries(cart);
+
+  if(!items.length){
+    toast('سبد خرید خالی است');
+    return false;
+  }
+
+  for(const [id,qty] of items){
+    const product=data.products.find(p=>String(p.id)===String(id));
+
+    if(!product){
+      toast('یکی از محصولات دیگر موجود نیست');
+      return false;
+    }
+
+    if(product.active===false){
+      toast('یکی از محصولات غیرفعال شده است');
+      return false;
+    }
+
+    if(!Number.isInteger(Number(qty)) || Number(qty)<1){
+      toast('تعداد محصول معتبر نیست');
+      return false;
+    }
+
+    if(Number(qty)>stockOf(product)){
+      toast(`موجودی ${product.name} کافی نیست`);
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function closePanels(){
@@ -230,6 +330,7 @@ function openCart(){
   renderCart();
 }
 
+// بنرها
 function renderBanner(){
   if(!data.banners.length)return;
 
@@ -269,6 +370,7 @@ function startBanner(){
   },5000);
 }
 
+// بارگذاری Supabase
 async function loadSupabaseLibrary(){
   if(window.supabase?.createClient)return;
 
@@ -283,6 +385,43 @@ async function loadSupabaseLibrary(){
   });
 }
 
+// دریافت محصولات فعال برای مشتری
+async function refreshProducts(){
+  if(!sb)return;
+
+  const {data:products,error}=await sb
+    .from('products')
+    .select('*')
+    .eq('active',true)
+    .order('created_at',{ascending:false});
+
+  if(error)throw error;
+
+  data.products=(products||[]).map(p=>({
+    ...p,
+    price:Number(p.price||0),
+    stock:stockOf(p),
+    image:p.image_url||''
+  }));
+
+  // حذف محصولاتی که دیگر موجود نیستند یا فعال نیستند
+  for(const id of Object.keys(cart)){
+    const p=data.products.find(x=>String(x.id)===String(id));
+
+    if(!p){
+      delete cart[id];
+    }else if(cart[id]>stockOf(p)){
+      cart[id]=stockOf(p);
+
+      if(cart[id]<=0)delete cart[id];
+    }
+  }
+
+  renderProducts();
+  renderCart();
+}
+
+// اتصال اولیه
 async function connectBackend(){
   try{
     await loadSupabaseLibrary();
@@ -292,19 +431,7 @@ async function connectBackend(){
       SUPABASE_KEY
     );
 
-    const {data:products,error}=await sb
-      .from('products')
-      .select('*')
-      .eq('active',true)
-      .order('created_at',{ascending:false});
-
-    if(error)throw error;
-
-    data.products=(products||[]).map(p=>({
-      ...p,
-      price:Number(p.price||0),
-      image:p.image_url||''
-    }));
+    await refreshProducts();
 
     const {data:settings,error:settingsError}=await sb
       .from('store_settings')
@@ -423,9 +550,12 @@ if($('#authForm')){
   };
 }
 
+// رفتن به پرداخت
 if($('#checkoutOpen')){
   $('#checkoutOpen').onclick=()=>{
     closePanels();
+
+    if(!validateCartStock())return;
 
     if(!currentUser){
       openAuth();
@@ -437,7 +567,7 @@ if($('#checkoutOpen')){
   };
 }
 
-// ثبت سفارش مشتری
+// ثبت سفارش
 if($('#checkoutForm')){
   $('#checkoutForm').onsubmit=async e=>{
     e.preventDefault();
@@ -452,29 +582,47 @@ if($('#checkoutForm')){
       return;
     }
 
+    if(!validateCartStock())return;
+
+    const submitButton=e.target.querySelector('[type="submit"]');
+
+    if(submitButton)submitButton.disabled=true;
+
     const f=new FormData(e.target);
     const file=f.get('receipt');
 
     if(!file||!file.size){
       toast('رسید پرداخت را انتخاب کنید');
+      if(submitButton)submitButton.disabled=false;
       return;
     }
 
     if(file.size>5*1024*1024){
       toast('حجم رسید باید کمتر از ۵ مگابایت باشد');
+      if(submitButton)submitButton.disabled=false;
       return;
     }
 
     if(!(/^image\//.test(file.type)||file.type==='application/pdf')){
       toast('فقط تصویر یا PDF مجاز است');
+      if(submitButton)submitButton.disabled=false;
       return;
     }
 
-    const items=data.products.filter(p=>cart[p.id]).map(p=>({
-      name:p.name,
-      price:Number(p.price),
-      qty:cart[p.id]
-    }));
+    const items=data.products
+      .filter(p=>cart[p.id])
+      .map(p=>({
+        product_id:String(p.id),
+        name:p.name,
+        price:Number(p.price),
+        qty:Number(cart[p.id])
+      }));
+
+    if(!items.length){
+      toast('سبد خرید خالی است');
+      if(submitButton)submitButton.disabled=false;
+      return;
+    }
 
     const subtotal=items.reduce(
       (s,i)=>s+i.price*i.qty,0
@@ -488,6 +636,7 @@ if($('#checkoutForm')){
 
     if(!customer||!phone||!address){
       toast('اطلاعات سفارش را کامل کنید');
+      if(submitButton)submitButton.disabled=false;
       return;
     }
 
@@ -505,6 +654,8 @@ if($('#checkoutForm')){
 
       if(up.error)throw up.error;
 
+      // شناسه محصول همراه سفارش ارسال می‌شود
+      // تریگر دیتابیس موجودی را به‌صورت خودکار کم می‌کند
       const ins=await sb.from('orders').insert({
         customer_name:customer,
         phone,
@@ -523,15 +674,22 @@ if($('#checkoutForm')){
       e.target.reset();
       closePanels();
 
-      toast('سفارش با موفقیت ثبت شد');
+      // دریافت موجودی جدید از دیتابیس
+      await refreshProducts();
+
+      toast('سفارش با موفقیت ثبت شد ✅');
 
     }catch(err){
       console.error(err);
       toast('ثبت سفارش ناموفق بود: '+err.message);
+
+    }finally{
+      if(submitButton)submitButton.disabled=false;
     }
   };
 }
 
+// کپی شماره کارت
 if($('#copyCard')){
   $('#copyCard').onclick=()=>{
     const tmp=document.createElement('textarea');
@@ -634,7 +792,7 @@ if($('#adminAuthForm')){
   };
 }
 
-// دریافت محصولات برای مدیر
+// دریافت همه محصولات برای مدیر
 async function loadAdminProducts(){
   const {data:products,error}=await sb
     .from('products')
@@ -646,6 +804,7 @@ async function loadAdminProducts(){
   data.products=(products||[]).map(p=>({
     ...p,
     price:Number(p.price||0),
+    stock:stockOf(p),
     image:p.image_url||''
   }));
 
@@ -740,13 +899,13 @@ if($('#productForm')){
   };
 }
 
-// ویرایش محصول
+// ویرایش نام، قیمت و موجودی محصول
 async function editProduct(id){
   const p=data.products.find(x=>String(x.id)===String(id));
 
   if(!p)return;
 
-  const name=prompt('نام جدید محصول:',p.name);
+  const name=prompt('نام محصول:',p.name);
 
   if(name===null)return;
 
@@ -754,10 +913,20 @@ async function editProduct(id){
 
   if(priceText===null)return;
 
+  const stockText=prompt('موجودی جدید انبار (عدد صحیح):',stockOf(p));
+
+  if(stockText===null)return;
+
   const price=Number(priceText);
+  const stock=Number(stockText);
 
   if(!name.trim()||!Number.isFinite(price)||price<0){
     toast('نام یا قیمت معتبر نیست');
+    return;
+  }
+
+  if(!Number.isInteger(stock)||stock<0){
+    toast('موجودی باید یک عدد صحیح و صفر یا بیشتر باشد');
     return;
   }
 
@@ -765,7 +934,8 @@ async function editProduct(id){
     const {error}=await sb.from('products')
       .update({
         name:name.trim(),
-        price
+        price,
+        stock
       })
       .eq('id',id);
 
@@ -773,9 +943,10 @@ async function editProduct(id){
 
     await loadAdminProducts();
 
-    toast('محصول ویرایش شد');
+    toast('نام، قیمت و موجودی محصول ویرایش شد ✅');
 
   }catch(err){
+    console.error(err);
     toast('خطا: '+err.message);
   }
 }
@@ -1057,14 +1228,20 @@ async function loadAdminOrders(){
   }
 }
 
-// نمایش محصولات و بنرها در پنل
+// نمایش محصولات و بنرها در پنل مدیریت
 function renderAdminLists(){
   if($('#adminProductList')){
     $('#adminProductList').innerHTML=
       '<h3>محصولات فعلی</h3>'+
       data.products.map(p=>`
         <div class="admin-item">
-          <span>${esc(p.name)} — ${money(p.price)}</span>
+          <div>
+            <b>${esc(p.name)}</b><br>
+            <span>${money(p.price)}</span><br>
+            <span style="color:${stockOf(p)>0?'#26734d':'#c0392b'}">
+              موجودی: ${fa(stockOf(p))} عدد
+            </span>
+          </div>
           <button data-edit-product="${esc(p.id)}">ویرایش</button>
           <button class="danger" data-rm-product="${esc(p.id)}">حذف</button>
         </div>
